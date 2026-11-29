@@ -208,13 +208,14 @@ export default function GolfScoreTile({
       aria-label={`Vegas points won on this hole: ${vegasPoints}`}
       style={{
         position: 'absolute',
-        bottom: '2px',
-        right: '2px',
-        fontSize: '10px',
+        bottom: '1px',
+        right: '1px',
+        fontSize: '7px',
+        lineHeight: '8px',
         fontWeight: '900',
         color: '#E91E63',
         background: 'rgba(0,0,0,0.4)',
-        padding: '0 2px',
+        padding: '0 1px',
         borderRadius: '2px',
         zIndex: 10,
         pointerEvents: 'none'

@@ -187,3 +187,56 @@ test('a Vegas points badge sits fully inside its score tile, clear of the border
     expect(badgeBox.y + badgeBox.height).toBeLessThanOrEqual(tileBox.y + tileBox.height);
   }
 });
+
+// Issue #96 (found by Rake and others on an 18-hole net Vegas round): moving the badge inside the
+// tile to fix #94 above put it in the path of the score digit itself. Vegas points come from the
+// gap between two concatenated two-digit scores, so a two-character value like '+12' is the
+// common case, not an edge case - every hole with any points at all in that round hit it. The
+// digit is centered across the full tile by the <input>'s own text-align, so the only way to keep
+// a multi-character badge inside the tile's border (per the #94 fix) without reaching into that
+// centered glyph is to keep the badge small and low enough that its box falls under the glyph's,
+// not beside it. This measures the glyph's actual rendered box with the same font metrics the
+// browser uses, rather than guessing pixel offsets.
+test('a Vegas points badge sits clear of the score digit it describes', async ({ page }) => {
+  await serveRound(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Join Round' }).click();
+  await page.getByPlaceholder('ABC123').fill('VEGAS1');
+  await page.getByRole('button', { name: 'Join Round' }).click();
+
+  // Both holes with points in this fixture award a two-digit '+12'.
+  await expect(page.getByText('+12', { exact: true }).first()).toBeVisible();
+
+  const badgeSelector = '[aria-label^="Vegas points won"]';
+  const cellsWithBadges = page.locator('tbody td').filter({ has: page.locator(badgeSelector) });
+  const count = await cellsWithBadges.count();
+  expect(count).toBeGreaterThan(0);
+
+  for (let i = 0; i < count; i++) {
+    const cell = cellsWithBadges.nth(i);
+    const input = await cell.locator('input').elementHandle();
+    const badge = await cell.locator(badgeSelector).elementHandle();
+
+    const overlaps = await page.evaluate(({ input, badge }) => {
+      const inputRect = input.getBoundingClientRect();
+      const badgeRect = badge.getBoundingClientRect();
+      const cs = getComputedStyle(input);
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const metrics = ctx.measureText(input.value);
+      const textWidth = metrics.width;
+      const textHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+      // text-align: center over the full input box, both axes.
+      const textLeft = inputRect.left + inputRect.width / 2 - textWidth / 2;
+      const textRight = textLeft + textWidth;
+      const textTop = inputRect.top + inputRect.height / 2 - textHeight / 2;
+      const textBottom = textTop + textHeight;
+      const xOverlap = textLeft < badgeRect.right && textRight > badgeRect.left;
+      const yOverlap = textTop < badgeRect.bottom && textBottom > badgeRect.top;
+      return xOverlap && yOverlap;
+    }, { input, badge });
+
+    expect(overlaps).toBe(false);
+  }
+});

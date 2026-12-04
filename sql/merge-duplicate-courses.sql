@@ -47,9 +47,17 @@ SELECT c.name, c.location, c.id, c.created_at,
 -- ---------------------------------------------------------------------------------------------
 -- 2. THE MERGE.
 -- ---------------------------------------------------------------------------------------------
-BEGIN;
+-- One DO block: a single statement, so it is all-or-nothing however the SQL editor sends it.
+-- (The first version was a BEGIN ... COMMIT script around a temp table. The Supabase editor does
+-- not hold a transaction open across statements, so the table was gone before it was used.)
+DO $merge$
+DECLARE
+  bad text;
+  n   int;
+BEGIN
 
-CREATE TEMP TABLE course_merge ON COMMIT DROP AS
+DROP TABLE IF EXISTS course_merge;
+CREATE TEMP TABLE course_merge AS
 WITH ranked AS (
   SELECT c.id, c.name, c.location,
          row_number() OVER (
@@ -93,9 +101,6 @@ UPDATE tee_boxes t
  WHERE t.id = mv.id;
 
 -- Every tee left on a copy now has a same-named tee on the keeper. They must agree.
-DO $$
-DECLARE bad text;
-BEGIN
   SELECT string_agg(DISTINCT g.name || ' / ' || dt.tee_name, '; ') INTO bad
     FROM course_merge cm
     JOIN golf_courses g ON g.id = cm.dup_id
@@ -108,7 +113,6 @@ BEGIN
   IF bad IS NOT NULL THEN
     RAISE EXCEPTION 'Copies disagree on tee data, nothing changed. Decide which is right: %', bad;
   END IF;
-END $$;
 
 -- Tee references: copy's tee -> keeper's tee of the same name.
 UPDATE matches m
@@ -134,9 +138,6 @@ UPDATE course_issues ci SET course_id = cm.keep_id
   FROM course_merge cm WHERE ci.course_id = cm.dup_id;
 
 -- Nothing may still point at a copy, or the delete would null it out or cascade it away.
-DO $$
-DECLARE n int;
-BEGIN
   SELECT count(*) INTO n FROM matches m
    WHERE m.course_id IN (SELECT dup_id FROM course_merge)
       OR m.tee_box_id IN (SELECT t.id FROM tee_boxes t
@@ -144,11 +145,13 @@ BEGIN
   IF n > 0 THEN
     RAISE EXCEPTION '% matches still point at a duplicate course or its tees, nothing changed', n;
   END IF;
-END $$;
 
 DELETE FROM golf_courses WHERE id IN (SELECT dup_id FROM course_merge);
 
-COMMIT;
+RAISE NOTICE 'Merged away % duplicate course rows', (SELECT count(*) FROM course_merge);
+DROP TABLE course_merge;
+
+END $merge$;
 
 
 -- ---------------------------------------------------------------------------------------------

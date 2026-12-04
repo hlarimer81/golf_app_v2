@@ -350,6 +350,51 @@ serve(async (req) => {
 
       debugInfo.push(`Using: ${course.course_name} (${course.location?.city || 'unknown location'})`)
 
+      // The name and location this course is saved under (Step 5).
+      const savedName = course.course_name || course.club_name || courseName
+      const locationStr = course.location?.city
+        ? `${course.location.city}${course.location.state ? ', ' + course.location.state : ''}`
+        : location
+
+      // Step 2b: Already imported? Hand back the existing course instead of inserting a copy.
+      // Every request used to insert a new row, so asking twice for the same course listed it
+      // twice in the picker (issue #98).
+      let existingQuery = supabase
+        .from('golf_courses')
+        .select('*')
+        .eq('name', savedName)
+      existingQuery = locationStr ? existingQuery.eq('location', locationStr) : existingQuery.is('location', null)
+      const { data: existing, error: existingError } = await existingQuery
+        .order('created_at', { ascending: true })
+        .limit(1)
+
+      if (existingError) throw existingError
+
+      if (existing && existing.length > 0) {
+        const existingCourse = existing[0]
+        debugInfo.push(`Already imported as ${existingCourse.id} - not inserting a duplicate`)
+
+        await supabase
+          .from('course_requests')
+          .update({
+            status: 'completed',
+            created_course_id: existingCourse.id,
+            completed_at: new Date().toISOString(),
+            error_message: debugInfo.join(' | ')
+          })
+          .eq('id', requestRecord.id)
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            alreadyExists: true,
+            course: existingCourse,
+            message: `${existingCourse.name}${existingCourse.location ? ' - ' + existingCourse.location : ''} is already in the course list. Selected it for you.`
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+
       // Step 3: Fetch green polygons from OpenStreetMap
       let greens = null
       let osmStatus = 'not_attempted'
@@ -402,14 +447,10 @@ serve(async (req) => {
       }
 
       // Step 5: Create golf_courses entry
-      const locationStr = course.location?.city
-        ? `${course.location.city}${course.location.state ? ', ' + course.location.state : ''}`
-        : location
-
       const { data: newCourse, error: courseError } = await supabase
         .from('golf_courses')
         .insert({
-          name: course.course_name || course.club_name || courseName,
+          name: savedName,
           location: locationStr,
           holes: 18, // Assume 18 holes
           greens: greens && greens.length > 0 ? greens : null

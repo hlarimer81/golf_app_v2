@@ -147,19 +147,22 @@ export default function GolfScoreTile({
     zIndex: 2,
   };
 
-  const popDots = (hasOneStroke || hasTwoStrokes) && (
-    <div style={{
-      position: 'absolute',
-      top: '-6px',
-      right: '2px',
-      display: 'flex',
-      flexDirection: 'row',
-      gap: '2px',
-      zIndex: 5,
-      pointerEvents: 'none'
-    }}>
-      {hasOneStroke && <div style={{ width: '4px', height: '4px', backgroundColor: '#4CAF50', borderRadius: '50%' }} />}
-      {hasTwoStrokes && <div style={{ width: '4px', height: '4px', backgroundColor: '#4CAF50', borderRadius: '50%' }} />}
+  const strokeCount = (hasOneStroke ? 1 : 0) + (hasTwoStrokes ? 1 : 0);
+  const popDots = strokeCount > 0 && (
+    <div
+      aria-label={`Receives ${strokeCount} handicap stroke${strokeCount > 1 ? 's' : ''} on this hole`}
+      style={{
+        position: 'absolute',
+        top: '-8px',
+        right: '1px',
+        display: 'flex',
+        flexDirection: 'row',
+        gap: '2px',
+        zIndex: 5,
+        pointerEvents: 'none'
+      }}>
+      {hasOneStroke && <div aria-hidden="true" style={{ width: '8px', height: '8px', backgroundColor: '#4CAF50', border: '1px solid #fff', borderRadius: '50%', boxSizing: 'border-box' }} />}
+      {hasTwoStrokes && <div aria-hidden="true" style={{ width: '8px', height: '8px', backgroundColor: '#4CAF50', border: '1px solid #fff', borderRadius: '50%', boxSizing: 'border-box' }} />}
     </div>
   );
 

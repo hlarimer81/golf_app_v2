@@ -85,6 +85,26 @@ test.describe('handicaps from setup to scorecard', () => {
     await expect(page.getByText('HCP: 10 (90%)', { exact: true })).toBeVisible();
     await expect(page.getByText('HCP: 19 (90%)', { exact: true })).toBeVisible();
   });
+
+  // The only on-screen marker that a player receives a stroke on a hole was a bare 4x4px dot with
+  // no label - easy to miss at a glance on a phone (issue #99, found by Hazard). It's bigger now and
+  // carries an aria-label a screen reader (or a test) can check for, instead of just a pixel count.
+  test('a hole where a player receives a stroke marks it with a labelled, visible dot', async ({ page }) => {
+    await setUp(page, { holes: 18, playOffLow: false });
+    await startScoring(page);
+
+    // Hole 1 has stroke index 7, so both Pat Par (course handicap 11) and Sandy Trap (21) get a
+    // single stroke there.
+    const patDot = page.locator('#score-1-0').locator('xpath=..').getByLabel('Receives 1 handicap stroke on this hole');
+    await expect(patDot).toBeAttached();
+    const box = await patDot.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(8);
+    expect(box.height).toBeGreaterThanOrEqual(8);
+
+    // Hole 4 has stroke index 1, so Sandy Trap (21) gets two strokes there.
+    const sandyTwoStrokes = page.locator('#score-4-1').locator('xpath=..').getByLabel('Receives 2 handicap strokes on this hole');
+    await expect(sandyTwoStrokes).toBeAttached();
+  });
 });
 
 // A gross round saved everyone's handicap as 0 - right for the games, which give no strokes - and
